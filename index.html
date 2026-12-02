@@ -1,0 +1,456 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>zatca-salla-bridge</title>
+<style>
+body{margin:0;background:#0d1117;color:#e6edf3;font-family:-apple-system,Segoe UI,Roboto,Helvetica,Arial,sans-serif;line-height:1.6}
+main{max-width:860px;margin:0 auto;padding:48px 24px}
+h1{font-size:2rem;margin:0 0 8px}
+.desc{color:#9da7b3;font-size:1.1rem;margin:0 0 8px}
+.forknote{background:#1c2129;border:1px solid #30363d;border-radius:8px;padding:10px 14px;color:#9da7b3;font-size:.9rem;margin:16px 0}
+.forknote a{color:#6ea8fe}
+article{background:#161b22;border:1px solid #30363d;border-radius:10px;padding:24px 28px;margin-top:20px}
+article h1,article h2,article h3{margin-top:1.2em}
+article a{color:#6ea8fe}
+article img{max-width:100%}
+article pre{background:#0d1117;padding:12px;border-radius:8px;overflow-x:auto}
+article code{background:#1c2129;padding:2px 6px;border-radius:4px;font-size:.9em}
+article pre code{background:none;padding:0}
+footer{margin-top:28px;font-size:.95rem}
+footer a{color:#6ea8fe;text-decoration:none;border:1px solid #30363d;border-radius:8px;padding:10px 16px;display:inline-block}
+</style></head><body><main>
+<h1>zatca-salla-bridge</h1>
+<p class="desc">ZATCA Phase 2 e-invoicing bridge for Salla and Zid stores (TypeScript)</p>
+
+<article><h1>ZATCA Phase 2 Resilient E-Invoicing Bridge for Salla and Zid</h1>
+<p>An e-invoicing bridge connecting Saudi e-commerce stores on Salla and Zid to ZATCA Phase 2 (Fatoora). Enforces monotonic ICV sequence counters, unbroken PIH hash chains, single-pass XAdES-BES signatures, 127-byte single-byte BER TLV QR encoding, and automated 500/502/503/504 outage retry handling with HTTP 303 clearance fallback.</p>
+<hr>
+<h2>Architecture &amp; System Overview</h2>
+<pre class="notranslate"><code class="notranslate">[ Salla Store / App Store ]
+       │
+       ├── Webhook: app.store.authorize ──&gt; [ POST /webhooks/salla/authorize ] ──&gt; AES-256-GCM Vault ──&gt; merchant_tokens
+       │
+       └── Webhook: order.* / refund.*  ──&gt; [ POST /webhooks/salla ]
+                                                     │
+                                            HMAC-SHA256 Verification
+                                                     │
+                             ┌───────────────────────┴───────────────────────┐
+                             │                                               │
+                   [ COD / Bank Transfer ]                         [ B2B Buyer Address ]
+                             │                                               │
+                   Status == completed?                            6-part address complete?
+                     ├── No  ──&gt; deferred_payment_hold               ├── No  ──&gt; pending_b2b_orders
+                     └── Yes ──&gt; Continue to Signing                 └── Yes ──&gt; POST /api/b2b/orders/:id/enrich
+                                                     │
+                                            [ Branch / POS Router ]
+                                                     │
+                                     SELECT ... FOR UPDATE on egs_units
+                                                     │
+                                   [ XML Canonicalization &amp; Signer ]
+                                    - &lt;cac:AllowanceCharge&gt; Math
+                                    - Single-Pass secp256k1 ECDSA
+                                    - Linearized SignedProperties
+                                    - 9-Tag TLV QR Buffer (&lt;= 700 chars)
+                                                     │
+                                  [ ZATCA Outage &amp; Clearance Gateway ]
+                                    - Cloudflare-safe headers
+                                    - HTTP 409 Duplicate UUID Recovery
+                                    - HTTP 303 Reporting Fallback
+                                    - Dead Letter Queue (DLQ)
+                                                     │
+                                  [ PDF/A-3 &amp; Printable HTML Engine ]
+                                    - Embedded ZATCA_eInvoice.xml
+                                    - Bilingual RTL/LTR Visual Layout
+</code></pre>
+<hr>
+<h2>Complete API Reference &amp; Endpoints</h2>
+<markdown-accessiblity-table><table role="table">
+<thead>
+<tr>
+<th>Method</th>
+<th>Endpoint</th>
+<th>Description</th>
+<th>Expected Payload / Response</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/health</code></td>
+<td>Shallow liveness probe</td>
+<td>Returns HTTP 200 <code class="notranslate">{ status: "healthy", timestamp }</code></td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/ready</code></td>
+<td>Deep readiness probe (PostgreSQL check)</td>
+<td>Returns HTTP 200 <code class="notranslate">{ status: "ready", database: "connected" }</code></td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/portal</code></td>
+<td>Merchant Self-Service Web Portal</td>
+<td>Bilingual RTL portal for onboarding, B2B enrichment, PDF/A-3 download, and CSID renewal</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/api/egs/onboard</code></td>
+<td>Merchant EGS Unit onboarding &amp; CSID exchange</td>
+<td>Takes merchant VAT, store name, branch, environment, and 6-digit OTP</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/api/egs/:id/renew</code></td>
+<td>Non-destructive Production CSID renewal</td>
+<td>Renews certificate with new OTP while preserving ICV counter and hash chain</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/webhooks/salla/authorize</code></td>
+<td>Salla App Store OAuth2 token receiver</td>
+<td>Stores encrypted tokens, auto-fetches store profile from Salla API</td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/api/salla/merchants/:merchantId/tokens</code></td>
+<td>Decrypted merchant token status</td>
+<td>Returns token status and expiration date</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/webhooks/salla</code></td>
+<td>Primary Salla webhook receiver</td>
+<td>Ingests orders, refunds, cancellations, and billing lifecycle events</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/api/b2b/orders/:orderId/enrich</code></td>
+<td>B2B buyer national address enrichment</td>
+<td>Accepts building number, postal code, street, district, and city, then signs invoice</td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/api/invoices/:id/pdf</code></td>
+<td>PDF/A-3 download</td>
+<td>Returns binary PDF with embedded <code class="notranslate">ZATCA_eInvoice.xml</code> and TLV QR code</td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/api/invoices/:id/printable</code></td>
+<td>Printable bilingual invoice HTML</td>
+<td>Returns RTL/LTR HTML5 invoice with QR code and breakdown</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/api/invoices/:id/dispatch</code></td>
+<td>Outbound Fatoora Dispatcher</td>
+<td>Manually dispatches signed invoice to ZATCA with DLQ retry and Salla timeline note</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/api/validate/preflight</code></td>
+<td>Pre-flight validator API</td>
+<td>Audits raw XML or Salla order JSON against ZATCA rules</td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/debugger</code></td>
+<td>Bilingual Pre-Flight UI</td>
+<td>Interactive web dashboard for merchants and developers</td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/api/ops/csid-status</code></td>
+<td>CSID expiration monitor</td>
+<td>Lists EGS units expiring within 7 days</td>
+</tr>
+<tr>
+<td><code class="notranslate">GET</code></td>
+<td><code class="notranslate">/api/ops/dlq</code></td>
+<td>Dead Letter Queue monitor</td>
+<td>Lists failed invoices stalled for over 30 minutes</td>
+</tr>
+<tr>
+<td><code class="notranslate">POST</code></td>
+<td><code class="notranslate">/api/ops/dlq/:id/resolve</code></td>
+<td>DLQ manual resolver</td>
+<td>Marks a dead-letter entry resolved after manual audit</td>
+</tr>
+</tbody>
+</table></markdown-accessiblity-table>
+<hr>
+<h2>Step-by-Step Merchant Onboarding Guide</h2>
+<h3>Step 1: Generate 6-Digit OTP from Fatoora Portal</h3>
+<ol>
+<li>Merchant logs into the official ZATCA Fatoora Portal:
+<ul>
+<li>Sandbox / Simulation: <code class="notranslate">https://fatoora.zatca.gov.sa/</code></li>
+<li>Production: <code class="notranslate">https://fatoora.zatca.gov.sa/</code></li>
+</ul>
+</li>
+<li>Navigate to <strong>Onboarding Solution Devices</strong> -&gt; <strong>Generate OTP</strong>.</li>
+<li>Copy the 6-digit numeric OTP (valid for 60 minutes).</li>
+</ol>
+<h3>Step 2: Call the Onboarding API</h3>
+<p>Send a POST request to <code class="notranslate">/api/egs/onboard</code>:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">curl -X POST http://localhost:3000/api/egs/onboard \
+  -H <span class="pl-s"><span class="pl-pds">"</span>Content-Type: application/json<span class="pl-pds">"</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{</span>
+<span class="pl-s">    "merchantId": "1002345",</span>
+<span class="pl-s">    "branchId": "riyadh_main",</span>
+<span class="pl-s">    "storeName": "شركة رواء للملابس الفاخرة",</span>
+<span class="pl-s">    "vatNumber": "300075588700003",</span>
+<span class="pl-s">    "otp": "123456",</span>
+<span class="pl-s">    "isProduction": false</span>
+<span class="pl-s">  }<span class="pl-pds">'</span></span></pre></div>
+<p><strong>Response:</strong></p>
+<div class="highlight highlight-source-json"><pre class="notranslate">{
+  <span class="pl-ent">"status"</span>: <span class="pl-s"><span class="pl-pds">"</span>onboarded<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"egs_unit_id"</span>: <span class="pl-s"><span class="pl-pds">"</span>e739ba62-45ba-4f42-b48c-727302355928<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"customId"</span>: <span class="pl-s"><span class="pl-pds">"</span>POS-riyadh_main-01<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"environment"</span>: <span class="pl-s"><span class="pl-pds">"</span>compliance<span class="pl-pds">"</span></span>,
+  <span class="pl-ent">"expires_at"</span>: <span class="pl-s"><span class="pl-pds">"</span>2027-10-21T14:00:00.000Z<span class="pl-pds">"</span></span>
+}</pre></div>
+<p>What happens under the hood during onboarding:</p>
+<ol>
+<li>Generates a fresh <code class="notranslate">secp256k1</code> EC private key and cryptographic CSR containing ZATCA OIDs (<code class="notranslate">1.3.6.1.4.1.311.20.2</code>, <code class="notranslate">1.3.6.1.4.1.311.21.1</code>, <code class="notranslate">1.3.6.1.4.1.311.21.7</code>).</li>
+<li>Calls Fatoora API with OTP to receive Compliance CSID (<code class="notranslate">binarySecurityToken</code> + secret).</li>
+<li>Executes compliance checks (Standard invoice, Simplified invoice, Credit note).</li>
+<li>Reconstructs certificate with 64-character PEM line wrapping and extracts ASN.1 CA signatures.</li>
+<li>Encrypts the private key and CSID secret with AES-256-GCM (<code class="notranslate">v1:</code> envelope) and stores them in <code class="notranslate">egs_units</code>.</li>
+<li>Purges all temporary key files from the filesystem in a <code class="notranslate">finally</code> block.</li>
+</ol>
+<hr>
+<h3>Step 3: Connect Salla App Store OAuth</h3>
+<p>When a merchant clicks "Install App" on the Salla App Store, Salla dispatches the <code class="notranslate">app.store.authorize</code> webhook to your server:</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">curl -X POST http://localhost:3000/webhooks/salla/authorize \
+  -H <span class="pl-s"><span class="pl-pds">"</span>Content-Type: application/json<span class="pl-pds">"</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{</span>
+<span class="pl-s">    "event": "app.store.authorize",</span>
+<span class="pl-s">    "merchant": "1002345",</span>
+<span class="pl-s">    "created_at": "2026-10-21 12:00:00",</span>
+<span class="pl-s">    "data": {</span>
+<span class="pl-s">      "access_token": "salla_oauth_access_token_xyz",</span>
+<span class="pl-s">      "refresh_token": "salla_oauth_refresh_token_abc",</span>
+<span class="pl-s">      "expires_in": 1209600,</span>
+<span class="pl-s">      "scope": "offline_access"</span>
+<span class="pl-s">    }</span>
+<span class="pl-s">  }<span class="pl-pds">'</span></span></pre></div>
+<p>The tokens are encrypted via AES-256-GCM and stored in the <code class="notranslate">merchant_tokens</code> table.</p>
+<hr>
+<h2>Webhook Payloads &amp; Real-World Gates</h2>
+<h3>1. Standard B2C Order (<code class="notranslate">order.created</code> with Discount &amp; Shipping)</h3>
+<p>Discounts are serialized with <code class="notranslate">&lt;cbc:ChargeIndicator&gt;false&lt;/cbc:ChargeIndicator&gt;</code>, and shipping plus COD charges with <code class="notranslate">&lt;cbc:ChargeIndicator&gt;true&lt;/cbc:ChargeIndicator&gt;</code>.</p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">curl -X POST http://localhost:3000/webhooks/salla \
+  -H <span class="pl-s"><span class="pl-pds">"</span>Content-Type: application/json<span class="pl-pds">"</span></span> \
+  -H <span class="pl-s"><span class="pl-pds">"</span>x-salla-signature: &lt;HMAC_SHA256_HEX&gt;<span class="pl-pds">"</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{</span>
+<span class="pl-s">    "event": "order.created",</span>
+<span class="pl-s">    "merchant": "1002345",</span>
+<span class="pl-s">    "created_at": "2026-10-21T14:00:00Z",</span>
+<span class="pl-s">    "data": {</span>
+<span class="pl-s">      "id": 998811,</span>
+<span class="pl-s">      "reference_id": "ORD-998811",</span>
+<span class="pl-s">      "date": { "date": "2026-10-21 14:00:00", "timezone": "Asia/Riyadh" },</span>
+<span class="pl-s">      "status": { "id": 1, "name": "Under Review", "slug": "under_review" },</span>
+<span class="pl-s">      "payment_method": "credit_card",</span>
+<span class="pl-s">      "currency": "SAR",</span>
+<span class="pl-s">      "amounts": {</span>
+<span class="pl-s">        "sub_total": { "amount": 200.00, "currency": "SAR" },</span>
+<span class="pl-s">        "discounts": { "amount": 20.00, "currency": "SAR" },</span>
+<span class="pl-s">        "shipping_cost": { "amount": 15.00, "currency": "SAR" },</span>
+<span class="pl-s">        "cash_on_delivery": { "amount": 5.00, "currency": "SAR" },</span>
+<span class="pl-s">        "tax": { "amount": { "amount": 30.00, "currency": "SAR" }, "percent": 15 },</span>
+<span class="pl-s">        "total": { "amount": 230.00, "currency": "SAR" }</span>
+<span class="pl-s">      },</span>
+<span class="pl-s">      "customer": {</span>
+<span class="pl-s">        "id": 501,</span>
+<span class="pl-s">        "first_name": "سلمان",</span>
+<span class="pl-s">        "last_name": "العتيبي",</span>
+<span class="pl-s">        "tax_number": null</span>
+<span class="pl-s">      },</span>
+<span class="pl-s">      "items": [</span>
+<span class="pl-s">        {</span>
+<span class="pl-s">          "id": 1,</span>
+<span class="pl-s">          "name": "ثوب رسمي فاخر",</span>
+<span class="pl-s">          "quantity": 1,</span>
+<span class="pl-s">          "price": { "amount": 200.00, "currency": "SAR" },</span>
+<span class="pl-s">          "total": { "amount": 200.00, "currency": "SAR" }</span>
+<span class="pl-s">        }</span>
+<span class="pl-s">      ]</span>
+<span class="pl-s">    }</span>
+<span class="pl-s">  }<span class="pl-pds">'</span></span></pre></div>
+<hr>
+<h3>2. B2B Corporate Order &amp; National Address Enrichment</h3>
+<p>If <code class="notranslate">customer.tax_number</code> is a 15-digit Saudi VAT number (<code class="notranslate">3XXXXXXXXXXXXX3</code>), but the shipping address lacks 4-digit building number, 5-digit postal code, or district:</p>
+<ul>
+<li>The system returns <code class="notranslate">status: "pending_b2b_enrichment"</code> and missing fields list.</li>
+<li><strong>Zero ICV burn:</strong> The database row lock on <code class="notranslate">egs_units</code> is NOT acquired.</li>
+<li>The order is stored in <code class="notranslate">pending_b2b_orders</code>.</li>
+</ul>
+<p><strong>Enrichment Request (<code class="notranslate">POST /api/b2b/orders/:orderId/enrich</code>):</strong></p>
+<div class="highlight highlight-source-shell"><pre class="notranslate">curl -X POST http://localhost:3000/api/b2b/orders/998811/enrich \
+  -H <span class="pl-s"><span class="pl-pds">"</span>Content-Type: application/json<span class="pl-pds">"</span></span> \
+  -d <span class="pl-s"><span class="pl-pds">'</span>{</span>
+<span class="pl-s">    "building_number": "4321",</span>
+<span class="pl-s">    "postal_code": "12244",</span>
+<span class="pl-s">    "street": "King Fahd Road",</span>
+<span class="pl-s">    "district": "Al-Olaya",</span>
+<span class="pl-s">    "city": "Riyadh",</span>
+<span class="pl-s">    "company_name": "شركة المشتري للتجارة"</span>
+<span class="pl-s">  }<span class="pl-pds">'</span></span></pre></div>
+<p><strong>Response:</strong><br>
+Returns HTTP 200 <code class="notranslate">status: "enriched_and_signed"</code> with Standard Tax Invoice (<code class="notranslate">0100000</code>) and assigned ICV.</p>
+<hr>
+<h3>3. COD &amp; Bank Transfer Status Gate</h3>
+<p>If <code class="notranslate">payment_method</code> is <code class="notranslate">cod</code>, <code class="notranslate">cash_on_delivery</code>, <code class="notranslate">bank</code>, or <code class="notranslate">bank_transfer</code>:</p>
+<ul>
+<li>When status is <code class="notranslate">under_review</code> or <code class="notranslate">in_progress</code>, returns <code class="notranslate">status: "deferred_payment_hold"</code>.</li>
+<li>When an <code class="notranslate">order.updated</code> webhook arrives with status <code class="notranslate">completed</code> or <code class="notranslate">delivered</code>, the invoice is signed and assigned an ICV.</li>
+<li>Subsequent updates return <code class="notranslate">status: "idempotent_replay"</code>, preventing duplicate ICV burn.</li>
+</ul>
+<hr>
+<h3>4. Refund / Credit Note 381</h3>
+<p>When an <code class="notranslate">order.refunded</code> or <code class="notranslate">order.cancelled</code> webhook arrives:</p>
+<ul>
+<li>Queries the original invoice UUID and ICV from <code class="notranslate">invoices</code>.</li>
+<li>Generates a UBL 2.1 Credit Note 381 containing <code class="notranslate">&lt;cac:BillingReference&gt;</code> pointing to the original document.</li>
+<li>Advances the ICV and PIH hash chain.</li>
+</ul>
+<hr>
+<h2>Database Schema &amp; Tables</h2>
+<p>All persistence runs in PostgreSQL. Check constraints enforce AES-256-GCM encryption at rest under Saudi PDPL Law 151/2020.</p>
+<div class="highlight highlight-source-sql"><pre class="notranslate"><span class="pl-c"><span class="pl-c">--</span> Physical Cryptographic Devices &amp; Stamp Chains</span>
+<span class="pl-k">CREATE</span> <span class="pl-k">TABLE</span> <span class="pl-en">egs_units</span> (
+    id UUID <span class="pl-k">PRIMARY KEY</span> DEFAULT uuid_generate_v4(),
+    merchant_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span>,
+    branch_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span>,
+    salla_branch_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>),
+    terminal_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>),
+    egs_uuid UUID <span class="pl-k">NOT NULL</span> UNIQUE,
+    custom_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">100</span>) <span class="pl-k">NOT NULL</span>,
+    model <span class="pl-k">VARCHAR</span>(<span class="pl-c1">100</span>) <span class="pl-k">NOT NULL</span>,
+    csid_environment csid_environment_enum <span class="pl-k">NOT NULL</span> DEFAULT <span class="pl-s"><span class="pl-pds">'</span>production<span class="pl-pds">'</span></span>,
+    certificate <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    certificate_hash <span class="pl-k">VARCHAR</span>(<span class="pl-c1">128</span>) <span class="pl-k">NOT NULL</span>,
+    public_key_bytes <span class="pl-k">BYTEA</span> <span class="pl-k">NOT NULL</span>,
+    ca_signature_bytes <span class="pl-k">BYTEA</span> <span class="pl-k">NOT NULL</span>,
+    private_key_pem <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    csid_secret <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    current_icv <span class="pl-k">BIGINT</span> <span class="pl-k">NOT NULL</span> DEFAULT <span class="pl-c1">0</span>,
+    last_document_hash <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span>,
+    expires_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span>,
+    renewal_status <span class="pl-k">VARCHAR</span>(<span class="pl-c1">32</span>) <span class="pl-k">NOT NULL</span> DEFAULT <span class="pl-s"><span class="pl-pds">'</span>active<span class="pl-pds">'</span></span>,
+    last_renewal_alert_at <span class="pl-k">TIMESTAMPTZ</span>,
+    is_active <span class="pl-k">BOOLEAN</span> <span class="pl-k">NOT NULL</span> DEFAULT TRUE,
+    created_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    updated_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    <span class="pl-k">CONSTRAINT</span> uq_merchant_branch_unit UNIQUE (merchant_id, branch_id, custom_id),
+    <span class="pl-k">CONSTRAINT</span> chk_egs_encrypted_key <span class="pl-k">CHECK</span> (private_key_pem <span class="pl-k">LIKE</span> <span class="pl-s"><span class="pl-pds">'</span>v1:%<span class="pl-pds">'</span></span>),
+    <span class="pl-k">CONSTRAINT</span> chk_egs_encrypted_secret <span class="pl-k">CHECK</span> (csid_secret <span class="pl-k">LIKE</span> <span class="pl-s"><span class="pl-pds">'</span>v1:%<span class="pl-pds">'</span></span>)
+);
+
+<span class="pl-c"><span class="pl-c">--</span> Immutable Append-Only Invoice Ledger</span>
+<span class="pl-k">CREATE</span> <span class="pl-k">TABLE</span> <span class="pl-en">invoices</span> (
+    id UUID <span class="pl-k">PRIMARY KEY</span> DEFAULT uuid_generate_v4(),
+    egs_unit_id UUID <span class="pl-k">NOT NULL</span> <span class="pl-k">REFERENCES</span> egs_units(id) <span class="pl-k">ON DELETE</span> RESTRICT,
+    order_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">128</span>) <span class="pl-k">NOT NULL</span>,
+    idempotency_key <span class="pl-k">VARCHAR</span>(<span class="pl-c1">128</span>) <span class="pl-k">NOT NULL</span> UNIQUE,
+    invoice_type invoice_type_enum <span class="pl-k">NOT NULL</span>,
+    uuid UUID <span class="pl-k">NOT NULL</span> UNIQUE,
+    icv <span class="pl-k">BIGINT</span> <span class="pl-k">NOT NULL</span>,
+    pih <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span>,
+    invoice_hash <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span>,
+    qr_code_payload <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    signed_xml <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    cleared_xml <span class="pl-k">TEXT</span>,
+    status invoice_status_enum <span class="pl-k">NOT NULL</span> DEFAULT <span class="pl-s"><span class="pl-pds">'</span>draft<span class="pl-pds">'</span></span>,
+    supply_date <span class="pl-k">DATE</span> <span class="pl-k">NOT NULL</span>,
+    issue_timestamp <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span>,
+    replaces_invoice_id UUID <span class="pl-k">REFERENCES</span> invoices(id) <span class="pl-k">ON DELETE</span> <span class="pl-k">SET</span> <span class="pl-k">NULL</span>,
+    subtotal <span class="pl-k">NUMERIC</span>(<span class="pl-c1">15</span>, <span class="pl-c1">2</span>) <span class="pl-k">NOT NULL</span>,
+    tax_total <span class="pl-k">NUMERIC</span>(<span class="pl-c1">15</span>, <span class="pl-c1">2</span>) <span class="pl-k">NOT NULL</span>,
+    grand_total <span class="pl-k">NUMERIC</span>(<span class="pl-c1">15</span>, <span class="pl-c1">2</span>) <span class="pl-k">NOT NULL</span>,
+    currency <span class="pl-k">CHAR</span>(<span class="pl-c1">3</span>) <span class="pl-k">NOT NULL</span> DEFAULT <span class="pl-s"><span class="pl-pds">'</span>SAR<span class="pl-pds">'</span></span>,
+    created_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    updated_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    <span class="pl-k">CONSTRAINT</span> uq_egs_icv UNIQUE (egs_unit_id, icv),
+    <span class="pl-k">CONSTRAINT</span> uq_egs_invoice_hash UNIQUE (egs_unit_id, invoice_hash)
+);
+
+<span class="pl-c"><span class="pl-c">--</span> Encrypted Merchant OAuth Tokens</span>
+<span class="pl-k">CREATE</span> <span class="pl-k">TABLE</span> <span class="pl-en">merchant_tokens</span> (
+    id UUID <span class="pl-k">PRIMARY KEY</span> DEFAULT uuid_generate_v4(),
+    merchant_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span> UNIQUE,
+    access_token_encrypted <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    refresh_token_encrypted <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    expires_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span>,
+    token_scope <span class="pl-k">TEXT</span>,
+    created_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    updated_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    <span class="pl-k">CONSTRAINT</span> chk_merchant_access_token <span class="pl-k">CHECK</span> (access_token_encrypted <span class="pl-k">LIKE</span> <span class="pl-s"><span class="pl-pds">'</span>v1:%<span class="pl-pds">'</span></span>),
+    <span class="pl-k">CONSTRAINT</span> chk_merchant_refresh_token <span class="pl-k">CHECK</span> (refresh_token_encrypted <span class="pl-k">LIKE</span> <span class="pl-s"><span class="pl-pds">'</span>v1:%<span class="pl-pds">'</span></span>)
+);
+
+<span class="pl-c"><span class="pl-c">--</span> B2B Corporate Buyer Hold Queue</span>
+<span class="pl-k">CREATE</span> <span class="pl-k">TABLE</span> <span class="pl-en">pending_b2b_orders</span> (
+    id UUID <span class="pl-k">PRIMARY KEY</span> DEFAULT uuid_generate_v4(),
+    merchant_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span>,
+    order_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">128</span>) <span class="pl-k">NOT NULL</span>,
+    idempotency_key <span class="pl-k">VARCHAR</span>(<span class="pl-c1">128</span>) <span class="pl-k">NOT NULL</span> UNIQUE,
+    egs_unit_id UUID <span class="pl-k">NOT NULL</span> <span class="pl-k">REFERENCES</span> egs_units(id) <span class="pl-k">ON DELETE</span> RESTRICT,
+    buyer_vat <span class="pl-k">VARCHAR</span>(<span class="pl-c1">15</span>) <span class="pl-k">NOT NULL</span>,
+    buyer_name <span class="pl-k">VARCHAR</span>(<span class="pl-c1">255</span>) <span class="pl-k">NOT NULL</span>,
+    order_payload JSONB <span class="pl-k">NOT NULL</span>,
+    missing_fields JSONB <span class="pl-k">NOT NULL</span>,
+    status <span class="pl-k">VARCHAR</span>(<span class="pl-c1">32</span>) <span class="pl-k">NOT NULL</span> DEFAULT <span class="pl-s"><span class="pl-pds">'</span>pending_enrichment<span class="pl-pds">'</span></span>,
+    created_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    updated_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW()
+);
+
+<span class="pl-c"><span class="pl-c">--</span> Audit Log &amp; Dead Letter Queue (DLQ)</span>
+<span class="pl-k">CREATE</span> <span class="pl-k">TABLE</span> <span class="pl-en">zatca_submissions</span> (
+    id UUID <span class="pl-k">PRIMARY KEY</span> DEFAULT uuid_generate_v4(),
+    invoice_id UUID <span class="pl-k">NOT NULL</span> <span class="pl-k">REFERENCES</span> invoices(id) <span class="pl-k">ON DELETE CASCADE</span>,
+    http_status_code <span class="pl-k">INTEGER</span> <span class="pl-k">NOT NULL</span>,
+    response_content_type <span class="pl-k">VARCHAR</span>(<span class="pl-c1">128</span>) <span class="pl-k">NOT NULL</span>,
+    raw_response <span class="pl-k">TEXT</span>,
+    parsed_response JSONB,
+    is_outage_error <span class="pl-k">BOOLEAN</span> <span class="pl-k">NOT NULL</span> DEFAULT FALSE,
+    submission_timestamp <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW()
+);
+
+<span class="pl-k">CREATE</span> <span class="pl-k">TABLE</span> <span class="pl-en">zatca_dlq</span> (
+    id UUID <span class="pl-k">PRIMARY KEY</span> DEFAULT uuid_generate_v4(),
+    invoice_id UUID <span class="pl-k">NOT NULL</span> <span class="pl-k">REFERENCES</span> invoices(id) <span class="pl-k">ON DELETE CASCADE</span>,
+    merchant_id <span class="pl-k">VARCHAR</span>(<span class="pl-c1">64</span>) <span class="pl-k">NOT NULL</span>,
+    egs_unit_id UUID <span class="pl-k">NOT NULL</span> <span class="pl-k">REFERENCES</span> egs_units(id) <span class="pl-k">ON DELETE CASCADE</span>,
+    failure_reason <span class="pl-k">TEXT</span> <span class="pl-k">NOT NULL</span>,
+    http_status <span class="pl-k">INTEGER</span>,
+    attempt_count <span class="pl-k">INTEGER</span> <span class="pl-k">NOT NULL</span> DEFAULT <span class="pl-c1">1</span>,
+    first_failed_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    last_failed_at <span class="pl-k">TIMESTAMPTZ</span> <span class="pl-k">NOT NULL</span> DEFAULT NOW(),
+    is_stalled <span class="pl-k">BOOLEAN</span> <span class="pl-k">NOT NULL</span> DEFAULT FALSE,
+    alerted_at <span class="pl-k">TIMESTAMPTZ</span>,
+    resolved_at <span class="pl-k">TIMESTAMPTZ</span>
+);</pre></div>
+<hr>
+<h2>Local Development &amp; Running</h2>
+<h3>1. Environment Variables (<code class="notranslate">.env</code>)</h3>
+<div class="highlight highlight-source-dotenv"><pre class="notranslate"><span class="pl-v">PORT</span><span class="pl-k">=</span><span class="pl-s">3000</span>
+<span class="pl-v">HOST</span><span class="pl-k">=</span><span class="pl-s">0.0.0.0</span>
+<span class="pl-v">NODE_ENV</span><span class="pl-k">=</span><span class="pl-s">development</span>
+<span class="pl-v">DATABASE_URL</span><span class="pl-k">=</span><span class="pl-s">postgres://postgres:postgres@localhost:5432/zatca_bridge</span>
+<span class="pl-v">SALLA_WEBHOOK_SECRET</span><span class="pl-k">=</span><span class="pl-s">dev_salla_webhook_secret</span>
+<span class="pl-v">VAULT_MASTER_KEY_HEX</span><span class="pl-k">=</span><span class="pl-s">0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef</span></pre></div>
+<h3>2. Install &amp; Start</h3>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm install
+npm run dev</pre></div>
+<h3>3. Run Verification Suite (28 Tests Across 7 Suites)</h3>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm <span class="pl-c1">test</span></pre></div>
+<h3>4. Run the Permanent Verification Lever</h3>
+<div class="highlight highlight-source-shell"><pre class="notranslate">npm run verify</pre></div>
+<h3>5. Production Docker Compose Launch</h3>
+<div class="highlight highlight-source-shell"><pre class="notranslate">docker compose up -d --build</pre></div>
+<p>Access the Pre-Flight Debugger at <code class="notranslate">http://localhost:3000/debugger</code>.</p></article>
+<footer><a href="https://github.com/ZiadtahaM/zatca-salla-bridge">View on GitHub</a></footer>
+</main></body></html>

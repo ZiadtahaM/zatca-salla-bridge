@@ -1,7 +1,7 @@
 {
   "name": "zatca-salla-bridge",
   "version": "1.0.0",
-  "description": "ZATCA Phase 2 resilient e-invoicing bridge for Salla and Zid e-commerce stores",
+  "description": "ZATCA Phase 2 resilient e-invoicing bridge for Salla e-commerce stores (Zid: planned, untested)",
   "main": "dist/server.js",
   "scripts": {
     "build": "tsc",

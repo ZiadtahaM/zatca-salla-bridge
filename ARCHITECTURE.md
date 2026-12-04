@@ -2,11 +2,11 @@
 
 ## 1. System Overview and Topology
 
-The platform acts as a resilient e-invoicing middleware between Saudi e-commerce stores (Salla and Zid) and the ZATCA Phase 2 (Fatoora) clearance and reporting APIs.
+The platform acts as a resilient e-invoicing middleware between Saudi e-commerce stores (Salla; Zid planned, untested) and the ZATCA Phase 2 (Fatoora) clearance and reporting APIs.
 
 ```
                     ┌────────────────────────────┐
-                    │    Salla / Zid Webhooks    │
+                    │    Salla Webhooks         │
                     └─────────────┬──────────────┘
                                   │ HTTPS POST
                                   ▼

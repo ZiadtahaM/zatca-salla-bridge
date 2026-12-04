@@ -40,7 +40,7 @@ https://<YOUR_DOMAIN>/debugger
 **English:**
 When Fatoora returns `502`/`503`/`504` or Cloudflare `403` HTML block pages during peak hours, rolling back your database transaction creates an `ICV` gap, while retrying without row-level locking corrupts the `PIH` hash chain. Also, if Fatoora ingested the invoice right before a `504` timeout, the retry returns `HTTP 409` (`Duplicate-Invoice`).
 
-We built a Salla/Zid ZATCA Phase 2 bridge that:
+We built a Salla ZATCA Phase 2 bridge that:
 1. Locks the EGS unit row (`SELECT ... FOR UPDATE`) per branch/POS terminal so `ICV` and `PIH` chains never collide or gap.
 2. Holds incomplete B2B orders in a pre-signing enrichment queue so missing 6-part National Addresses never burn an `ICV`.
 3. Defers COD and Bank Transfer orders until `completed`/`delivered` status.

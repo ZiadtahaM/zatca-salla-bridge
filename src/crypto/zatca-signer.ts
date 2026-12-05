@@ -123,8 +123,11 @@ export function buildAndHashSignedProperties(params: {
     `</xades:SignedSignatureProperties>` +
     `</xades:SignedProperties>`;
 
-  const hexDigest = createHash('sha256').update(signedPropertiesXml, 'utf8').digest('hex');
-  const signedPropertiesHashBase64 = Buffer.from(hexDigest, 'utf8').toString('base64');
+  // ZATCA expects the digest value as base64 of the raw SHA-256 bytes, not of
+  // the hex representation. Encoding the hex string made every SignedProperties
+  // reference hash invalid ("signed-properties-hashing").
+  const signedPropertiesDigest = createHash('sha256').update(signedPropertiesXml, 'utf8').digest();
+  const signedPropertiesHashBase64 = signedPropertiesDigest.toString('base64');
 
   return { signedPropertiesXml, signedPropertiesHashBase64 };
 }

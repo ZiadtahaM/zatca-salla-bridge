@@ -264,10 +264,16 @@ async function main() {
 
     let productionToken = complianceToken;
     let productionSecret = complianceSecret;
+    let productionCertPem = complianceCertPem;
 
     if (pcsidResp.status === 200 || pcsidResp.status === 201) {
       productionToken = pcsidResp.body.binarySecurityToken;
       productionSecret = pcsidResp.body.secret;
+      // The production CSID carries its own certificate. Clearance and reporting
+      // reject documents signed with the compliance certificate.
+      const prodCertB64 = Buffer.from(productionToken, 'base64').toString('utf8').replace(/\s+/g, '');
+      const prodWrapped = (prodCertB64.match(/.{1,64}/g) || []).join('\n');
+      productionCertPem = `-----BEGIN CERTIFICATE-----\n${prodWrapped}\n-----END CERTIFICATE-----\n`;
       console.log('✅ Production CSID acquired successfully!');
     } else {
       console.log(`Notice: Production CSID endpoint returned ${pcsidResp.status}. Retaining Compliance CSID for Sandbox validation.`);
@@ -278,6 +284,14 @@ async function main() {
     // ============================================================================
     console.log('\n--- Step 4: Testing Real Clearance (B2B) & Reporting (B2C) ---');
     const prodAuth = Buffer.from(`${productionToken}:${productionSecret}`).toString('base64');
+    // Re-sign the test documents with the production certificate.
+    const productionDocs = generateComplianceDocumentSet({
+      sellerNameArabic: storeName,
+      sellerVat: vatNumber,
+      sellerCrn: crn,
+      privateKeyPem,
+      certPem: productionCertPem
+    });
 
     // 4A: Standard B2B Clearance Single
     const clearanceUrl = `${baseUrl}/invoices/clearance/single`;
@@ -291,7 +305,7 @@ async function main() {
         'Content-Type': 'application/json',
         'Authorization': `Basic ${prodAuth}`
       },
-      body: JSON.stringify(complianceDocs[0].payload)
+      body: JSON.stringify(productionDocs[0].payload)
     });
     console.log(`B2B Clearance Status: ${clearanceResp.status} ${clearanceResp.statusText} [ReqID: ${clearanceResp.zatcaRequestId}]`);
     auditEvidence.steps.clearanceTest = {
@@ -313,7 +327,7 @@ async function main() {
         'Content-Type': 'application/json',
         'Authorization': `Basic ${prodAuth}`
       },
-      body: JSON.stringify(complianceDocs[3].payload)
+      body: JSON.stringify(productionDocs[3].payload)
     });
     console.log(`B2C Reporting Status: ${reportingResp.status} ${reportingResp.statusText} [ReqID: ${reportingResp.zatcaRequestId}]`);
     auditEvidence.steps.reportingTest = {

@@ -1,5 +1,19 @@
 # ZATCA Phase 2 Resilient E-Invoicing Bridge for Salla (Zid: planned, untested)
 
+## Sandbox verification status
+
+Checked against the ZATCA developer-portal sandbox (gw-fatoora, developer-portal
+environment) on 5 December 2026:
+
+- CSR onboarding works on the sandbox: the compliance CSID is issued.
+- All six compliance documents are accepted.
+- A production CSID is issued for the test VAT.
+- Standard B2B invoices are cleared (clearance returns 202 / CLEARED).
+
+Simplified B2C reporting is not working yet: the reporting endpoint rejects the
+document with a signed-properties hashing error. Nothing here has been tested
+against production Fatoora or with a real taxpayer's credentials.
+
 ## Live Demo
 
 https://zatca-salla-bridge.vercel.app (redirects to /portal)

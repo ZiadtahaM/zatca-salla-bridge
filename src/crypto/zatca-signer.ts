@@ -98,36 +98,39 @@ export function buildTlvQrBuffer(input: TlvInput): string {
   return qrBase64;
 }
 
+
 export function buildAndHashSignedProperties(params: {
   signingTimeIsoZ: string;
   certHashBase64: string;
   issuerName: string;
   serialNumber: string;
 }): { signedPropertiesXml: string; signedPropertiesHashBase64: string } {
+  // ZATCA hashes the SignedProperties text exactly as it appears in the submitted
+  // document, whitespace included, so this string is byte-identical to ZATCA's
+  // reference template and is inserted into the envelope unchanged.
   const signedPropertiesXml =
-    `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">` +
-    `<xades:SignedSignatureProperties>` +
-    `<xades:SigningTime>${params.signingTimeIsoZ}</xades:SigningTime>` +
-    `<xades:SigningCertificate>` +
-    `<xades:Cert>` +
-    `<xades:CertDigest>` +
-    `<ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>` +
-    `<ds:DigestValue xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${params.certHashBase64}</ds:DigestValue>` +
-    `</xades:CertDigest>` +
-    `<xades:IssuerSerial>` +
-    `<ds:X509IssuerName xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${params.issuerName}</ds:X509IssuerName>` +
-    `<ds:X509SerialNumber xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${params.serialNumber}</ds:X509SerialNumber>` +
-    `</xades:IssuerSerial>` +
-    `</xades:Cert>` +
-    `</xades:SigningCertificate>` +
-    `</xades:SignedSignatureProperties>` +
-    `</xades:SignedProperties>`;
+    `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">
+                                    <xades:SignedSignatureProperties>
+                                        <xades:SigningTime>${params.signingTimeIsoZ}</xades:SigningTime>
+                                        <xades:SigningCertificate>
+                                            <xades:Cert>
+                                                <xades:CertDigest>
+                                                    <ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+                                                    <ds:DigestValue xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${params.certHashBase64}</ds:DigestValue>
+                                                </xades:CertDigest>
+                                                <xades:IssuerSerial>
+                                                    <ds:X509IssuerName xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${params.issuerName}</ds:X509IssuerName>
+                                                    <ds:X509SerialNumber xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${params.serialNumber}</ds:X509SerialNumber>
+                                                </xades:IssuerSerial>
+                                            </xades:Cert>
+                                        </xades:SigningCertificate>
+                                    </xades:SignedSignatureProperties>
+                                </xades:SignedProperties>`;
 
-  // ZATCA expects the digest value as base64 of the raw SHA-256 bytes, not of
-  // the hex representation. Encoding the hex string made every SignedProperties
-  // reference hash invalid ("signed-properties-hashing").
-  const signedPropertiesDigest = createHash('sha256').update(signedPropertiesXml, 'utf8').digest();
-  const signedPropertiesHashBase64 = signedPropertiesDigest.toString('base64');
+  const signedPropertiesHashBase64 = Buffer.from(
+    createHash('sha256').update(signedPropertiesXml, 'utf8').digest('hex'),
+    'utf8'
+  ).toString('base64');
 
   return { signedPropertiesXml, signedPropertiesHashBase64 };
 }
@@ -241,7 +244,7 @@ export function signZatcaInvoiceExact(params: SignParams): SignOutput {
     `<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>` +
     `<ds:DigestValue>${invoiceHashBase64}</ds:DigestValue>` +
     `</ds:Reference>` +
-    `<ds:Reference Type="http://www.w3.org/2000/09/xmldsig#SignedProperties" URI="#xadesSignedProperties">` +
+    `<ds:Reference Type="http://www.w3.org/2000/09/xmldsig#SignatureProperties" URI="#xadesSignedProperties">` +
     `<ds:DigestMethod Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>` +
     `<ds:DigestValue>${signedPropertiesHashBase64}</ds:DigestValue>` +
     `</ds:Reference>` +
@@ -267,6 +270,7 @@ export function signZatcaInvoiceExact(params: SignParams): SignOutput {
     .replace(/(<cac:AccountingSupplierParty>)/, `${qrAndSignatureLinear}$1`);
 
   signedXml = `<?xml version="1.0" encoding="UTF-8"?>\n${signedXml}`;
+
 
   return {
     invoiceHashBase64,

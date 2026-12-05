@@ -100,7 +100,7 @@ async function main() {
     if (!complianceToken || !complianceSecret) {
       console.log('\n--- Step 1: Generating secp256k1 Keypair & Compliant CSR ---');
       const csrResult = generateZatcaCsr(workDir, {
-        commonName: `TST-${Date.now()}`,
+        commonName: `TST-${Date.now()}-${vatNumber}`,
         organizationName: storeName,
         organizationUnit: 'Riyadh Branch',
         vatNumber,
@@ -150,7 +150,9 @@ async function main() {
         complianceRequestId = String(ccsidResp.body.requestID || ccsidResp.body.requestId || '');
         console.log(`✅ Compliance CSID acquired! RequestID: ${complianceRequestId}`);
 
-        const wrappedCert = (complianceToken.replace(/\s+/g, '').match(/.{1,64}/g) || []).join('\n');
+        // ZATCA returns binarySecurityToken as base64 of the base64 certificate text.
+        const certB64 = Buffer.from(complianceToken, 'base64').toString('utf8').replace(/\s+/g, '');
+        const wrappedCert = (certB64.match(/.{1,64}/g) || []).join('\n');
         const certPem = `-----BEGIN CERTIFICATE-----\n${wrappedCert}\n-----END CERTIFICATE-----\n`;
         const x509 = new X509Certificate(certPem);
         console.log(`Certificate Subject: ${x509.subject}`);
@@ -181,7 +183,9 @@ async function main() {
     // STEP 2: Generate & Submit 6 Mandatory Compliance Test Documents
     // ============================================================================
     console.log('\n--- Step 2: Generating & Submitting 6 Mandatory Compliance Documents ---');
-    const wrappedCert = (complianceToken.replace(/\s+/g, '').match(/.{1,64}/g) || []).join('\n');
+    // ZATCA returns binarySecurityToken as base64 of the base64 certificate text.
+        const certB64 = Buffer.from(complianceToken, 'base64').toString('utf8').replace(/\s+/g, '');
+        const wrappedCert = (certB64.match(/.{1,64}/g) || []).join('\n');
     const complianceCertPem = `-----BEGIN CERTIFICATE-----\n${wrappedCert}\n-----END CERTIFICATE-----\n`;
 
     const complianceDocs = generateComplianceDocumentSet({
@@ -225,7 +229,8 @@ async function main() {
       });
 
       if (docResp.status !== 200 && docResp.status !== 202) {
-        console.error(`Compliance document ${i + 1} rejected by ZATCA:`, docResp.body);
+        try { const x=Buffer.from(doc.payload.invoice,'base64').toString('utf8').split('\n'); console.error('XML lines 14-22:\n'+x.slice(13,22).join('\n')); console.error('FULLMSG '+(docResp.body.validationResults.errorMessages||[]).map((e:any)=>e.message).join(' || ')); } catch(e){ console.error('dbg fail', e); }
+        console.error(`Compliance document ${i + 1} rejected by ZATCA:`, JSON.stringify(docResp.body.validationResults, null, 1));
         process.exit(1);
       }
     }

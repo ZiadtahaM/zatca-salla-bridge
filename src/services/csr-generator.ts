@@ -78,7 +78,7 @@ export function generateZatcaCsr(
   } else if (input.environment === 'simulation') {
     templateOidValue = 'PREZATCA-Code-Signing';
   } else if (input.environment === 'sandbox') {
-    templateOidValue = 'TSTZATCA-Code-Signing';
+    templateOidValue = 'ZATCA-Code-Signing';
   } else if (!input.isProduction) {
     templateOidValue = 'PREPSIT-Solution';
   }
@@ -99,10 +99,8 @@ O = ${input.organizationName.normalize('NFC')}
 CN = ${input.commonName}
 
 [v3_req]
-basicConstraints = critical, CA:FALSE
-keyUsage = digitalSignature, nonRepudiation
+1.3.6.1.4.1.311.20.2 = ASN1:UTF8String:${templateOidValue}
 subjectAltName = dirName:dir_sect
-1.3.6.1.4.1.311.20.2 = ASN1:PRINTABLESTRING:${templateOidValue}
 
 [dir_sect]
 SN = 1-${input.egsManufacturer}|2-${input.egsModel}|3-${input.egsSerial}
@@ -127,10 +125,9 @@ businessCategory = ${input.businessCategory}
   ]);
 
   const csrPem = readFileSync(csrPath, 'utf8');
-  const csrBase64 = csrPem
-    .replace(/-----BEGIN CERTIFICATE REQUEST-----/g, '')
-    .replace(/-----END CERTIFICATE REQUEST-----/g, '')
-    .replace(/\s+/g, '');
+  // ZATCA's /compliance API expects the csr field as base64 of the full PEM text,
+  // header and footer included (verified against ZATCA Integration Sandbox Swagger example).
+  const csrBase64 = Buffer.from(csrPem.trim(), 'utf8').toString('base64');
 
   return {
     privateKeyPem: privateKey,

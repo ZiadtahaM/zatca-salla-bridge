@@ -112,16 +112,32 @@ export function generateZatcaPdfA3Buffer(input: InvoicePdfInput): Buffer {
   const arabicCurrency = input.currency === 'SAR' ? 'ريال' : input.currency;
   const headerRuns: Array<{ text: string; size: number; y: number }> = [
     { text: arabicTitle, size: 18, y: 795 },
-    { text: input.sellerNameArabic, size: 13, y: 775 },
-    { text: `الرقم الضريبي: ${input.sellerVat}`, size: 10, y: 758 },
-    { text: `الإجمالي شامل الضريبة: ${input.grandTotal} ${arabicCurrency}`, size: 11, y: 741 },
-    { text: `ضريبة القيمة المضافة: ${input.taxTotal} ${arabicCurrency}`, size: 11, y: 726 }
+    { text: input.sellerNameArabic, size: 13, y: 775 }
+  ];
+  // Labels and numbers are drawn as separate runs. Mixing Arabic and Latin
+  // digits in one string pushed the colon and the number to the wrong side of
+  // the label, so each row is an Arabic label right-aligned at the margin and a
+  // Latin value right-aligned in its own column at x=340.
+  const valueRows: Array<{ label: string; value: string; size: number; y: number }> = [
+    { label: 'الرقم الضريبي', value: input.sellerVat, size: 10, y: 758 },
+    { label: `الإجمالي شامل الضريبة بال${arabicCurrency}`, value: input.grandTotal, size: 11, y: 741 },
+    { label: `ضريبة القيمة المضافة بال${arabicCurrency}`, value: input.taxTotal, size: 11, y: 726 }
   ];
   for (const run of headerRuns) {
     const glyphs = shapeLine(run.text);
     const width = textWidth(glyphs, arabicFont, run.size);
     const x = Math.max(40, 555 - width);
     textOps.push(`BT /F2 ${run.size} Tf 1 0 0 1 ${x.toFixed(2)} ${run.y} Tm <${glyphHex(glyphs)}> Tj ET`);
+  }
+  const helveticaWidth = (text: string, size: number) =>
+    text.split('').reduce((sum, ch) => sum + (ch === '.' || ch === ',' ? 0.278 : 0.556), 0) * size;
+  for (const row of valueRows) {
+    const glyphs = shapeLine(row.label);
+    const width = textWidth(glyphs, arabicFont, row.size);
+    const labelX = Math.max(40, 555 - width);
+    textOps.push(`BT /F2 ${row.size} Tf 1 0 0 1 ${labelX.toFixed(2)} ${row.y} Tm <${glyphHex(glyphs)}> Tj ET`);
+    const valueX = 340 - helveticaWidth(row.value, row.size);
+    textOps.push(`BT /F1 ${row.size} Tf 1 0 0 1 ${valueX.toFixed(2)} ${row.y} Tm (${escapePdfString(row.value)}) Tj ET`);
   }
 
   // Latin detail block.

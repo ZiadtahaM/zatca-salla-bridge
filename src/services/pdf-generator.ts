@@ -1,3 +1,13 @@
+import QRCode from 'qrcode';
+import {
+  buildEmbeddedFont,
+  glyphHex,
+  loadTtf,
+  resolveArabicFontPath,
+  shapeBidiLine,
+  textWidth
+} from './pdf-fonts.js';
+
 export interface InvoicePdfInput {
   invoiceId: string;
   uuid: string;
@@ -57,19 +67,18 @@ export function resolveBilingualInvoiceTitle(invoiceType: string): string {
 export function generateZatcaPdfA3Buffer(input: InvoicePdfInput): Buffer {
   const xmlBuffer = Buffer.from(input.xmlContent, 'utf-8');
   const titleLabel = resolveBilingualInvoiceTitle(input.invoiceType);
+  const arabicTitle = titleLabel.includes('/') ? titleLabel.split('/')[0].trim() : titleLabel;
 
-  const lines = [
-    `Bilingual Printable Tax Invoice (PDF) + Signed ZATCA XML`,
-    `Document Type: ${input.invoiceType} (${titleLabel})`,
+  const latinLines = [
+    `Document Type: ${input.invoiceType}`,
     ...(input.isDraftWatermark ? [
-      `*** DRAFT - AWAITING ZATCA CLEARANCE (مسودة بانتظار اعتماد فاتورة) ***`,
+      `*** DRAFT - AWAITING ZATCA CLEARANCE ***`,
       `NOTICE: Standard B2B invoice is awaiting clearance and cannot be issued to buyer.`
     ] : []),
     `Invoice ID: ${input.invoiceId}`,
     `Invoice UUID: ${input.uuid}`,
     `ICV: ${input.icv}`,
     `Order ID: ${input.orderId}`,
-    `Seller Name: ${input.sellerNameArabic}`,
     `Seller VAT: ${input.sellerVat}`,
     `Issue Timestamp: ${input.issueTimestamp}`,
     `Supply Date: ${input.supplyDate}`,
@@ -77,107 +86,150 @@ export function generateZatcaPdfA3Buffer(input: InvoicePdfInput): Buffer {
     `VAT 15%: ${input.taxTotal} ${input.currency}`,
     `Grand Total: ${input.grandTotal} ${input.currency}`,
     `PIH: ${input.pih}`,
-    `Invoice Hash: ${input.invoiceHash}`,
-    `QR TLV Base64: ${input.qrCodeBase64}`
+    `Invoice Hash: ${input.invoiceHash}`
   ];
 
-  const textOps: string[] = ['BT', '/F1 10 Tf', '40 790 Td', '16 TL'];
-  for (const line of lines) {
-    textOps.push(`(${escapePdfString(line)}) Tj T*`);
+  // Arabic-capable embedded font. Without it the Arabic seller name and title
+  // were emitted as Latin-1 mojibake.
+  const arabicFont = loadTtf(resolveArabicFontPath());
+  const usedGlyphs = new Map<number, number>();
+
+  const shapeLine = (text: string) => {
+    const glyphs = shapeBidiLine(text, arabicFont);
+    for (const g of glyphs) usedGlyphs.set(g.gid, g.unicode);
+    return glyphs;
+  };
+
+  const textOps: string[] = [];
+
+  // Arabic header block, right aligned to the 555pt margin.
+  // The embedded Arabic font carries no Latin capitals, so the currency code
+  // is spelled out in Arabic on the Arabic lines.
+  const arabicCurrency = input.currency === 'SAR' ? 'ريال' : input.currency;
+  const headerRuns: Array<{ text: string; size: number; y: number }> = [
+    { text: arabicTitle, size: 18, y: 795 },
+    { text: input.sellerNameArabic, size: 13, y: 775 },
+    { text: `الرقم الضريبي: ${input.sellerVat}`, size: 10, y: 758 },
+    { text: `الإجمالي شامل الضريبة: ${input.grandTotal} ${arabicCurrency}`, size: 11, y: 741 },
+    { text: `ضريبة القيمة المضافة: ${input.taxTotal} ${arabicCurrency}`, size: 11, y: 726 }
+  ];
+  for (const run of headerRuns) {
+    const glyphs = shapeLine(run.text);
+    const width = textWidth(glyphs, arabicFont, run.size);
+    const x = Math.max(40, 555 - width);
+    textOps.push(`BT /F2 ${run.size} Tf 1 0 0 1 ${x.toFixed(2)} ${run.y} Tm <${glyphHex(glyphs)}> Tj ET`);
   }
-  textOps.push('ET');
+
+  // Latin detail block.
+  const latinOps: string[] = ['BT', '/F1 9 Tf', '40 690 Td', '14 TL'];
+  for (const line of latinLines) {
+    latinOps.push(`(${escapePdfString(line)}) Tj T*`);
+  }
+  latinOps.push('ET');
+  textOps.push(latinOps.join('\n'));
+
+  // TLV QR as a real image XObject, drawn bottom left.
+  const qr = QRCode.create(input.qrCodeBase64, { errorCorrectionLevel: 'M' });
+  const moduleCount = qr.modules.size;
+  const qrScale = 4;
+  const quietZone = 4;
+  const qrDimension = (moduleCount + quietZone * 2) * qrScale;
+  const qrPixels = Buffer.alloc(qrDimension * qrDimension, 255);
+  for (let row = 0; row < moduleCount; row++) {
+    for (let col = 0; col < moduleCount; col++) {
+      if (!qr.modules.get(row, col)) continue;
+      for (let dy = 0; dy < qrScale; dy++) {
+        for (let dx = 0; dx < qrScale; dx++) {
+          const px = (quietZone + col) * qrScale + dx;
+          const py = (quietZone + row) * qrScale + dy;
+          qrPixels[py * qrDimension + px] = 0;
+        }
+      }
+    }
+  }
+  const qrDrawSize = 130;
+  textOps.push(`q ${qrDrawSize} 0 0 ${qrDrawSize} 40 330 cm /QR Do Q`);
+  textOps.push(`BT /F1 7 Tf 40 318 Td (ZATCA TLV QR) Tj ET`);
+
   const contentStreamData = Buffer.from(textOps.join('\n'), 'utf-8');
 
-  const chunks: Buffer[] = [];
-  const offsets: number[] = [0]; // index 0 is free object entry
-  let currentOffset = 0;
+  const embedded = buildEmbeddedFont(arabicFont, 'NotoSansArabic', usedGlyphs);
 
+  // Objects are assembled in order; binary streams are pushed as raw buffers.
+  type PdfObject = { text?: string; binary?: Buffer; length?: number };
+  const objects: PdfObject[] = [
+    // 1 Catalog with EmbeddedFiles and AF (Associated Files) array for PDF/A-3
+    { text: `<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(ZATCA_eInvoice.xml) 6 0 R] >> >> /AF [6 0 R] /MarkInfo << /Marked true >> >>` },
+    // 2 Pages
+    { text: `<< /Type /Pages /Kids [3 0 R] /Count 1 >>` },
+    // 3 Page
+    { text: `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R /F2 11 0 R >> /XObject << /QR 13 0 R >> >> /Contents 5 0 R /AF [6 0 R] >>` },
+    // 4 Helvetica
+    { text: `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>` },
+    // 5 Content stream
+    { binary: contentStreamData, length: contentStreamData.length },
+    // 6 Filespec
+    { text: `<< /Type /Filespec /F (ZATCA_eInvoice.xml) /UF (ZATCA_eInvoice.xml) /Desc (ZATCA Phase 2 Signed UBL 2.1 XML Invoice) /AFRelationship /Alternative /EF << /F 7 0 R /UF 7 0 R >> >>` },
+    // 7 Embedded file stream
+    { binary: xmlBuffer, length: xmlBuffer.length, text: undefined },
+    // 8 FontFile2
+    { binary: embedded.fontFile, length: embedded.fontFile.length },
+    // 9 FontDescriptor
+    { text: embedded.fontDescriptor.replace('@FONTFILE@', '8') },
+    // 10 CIDFont
+    { text: embedded.cidFont.replace('@DESCRIPTOR@', '9') },
+    // 11 Type0 font
+    { text: embedded.type0Font.replace('@CIDFONT@', '10').replace('@TOUNICODE@', '12') },
+    // 12 ToUnicode CMap
+    { binary: Buffer.from(embedded.toUnicode, 'utf-8'), length: Buffer.byteLength(embedded.toUnicode, 'utf-8') },
+    // 13 QR image XObject
+    { binary: qrPixels, length: qrPixels.length }
+  ];
+
+  const chunks: Buffer[] = [];
+  const offsets: number[] = [0];
+  let currentOffset = 0;
   const pushChunk = (buf: Buffer) => {
     chunks.push(buf);
     currentOffset += buf.length;
   };
+  const pushString = (str: string) => pushChunk(Buffer.from(str, 'utf-8'));
 
-  const pushString = (str: string) => {
-    pushChunk(Buffer.from(str, 'utf-8'));
-  };
-
-  // PDF-1.7 Header with binary comment for PDF/A-3 conformance
   pushChunk(Buffer.from('%PDF-1.7\n%\xE2\xE3\xCF\xD3\n', 'binary'));
 
-  // Object 1: Catalog with EmbeddedFiles and AF (Associated Files) array for PDF/A-3
-  offsets.push(currentOffset);
-  pushString(
-    `1 0 obj\n` +
-    `<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(ZATCA_eInvoice.xml) 6 0 R] >> >> /AF [6 0 R] /MarkInfo << /Marked true >> >>\n` +
-    `endobj\n`
-  );
+  const streamDictionary = (index: number, obj: PdfObject): string => {
+    if (index === 7) {
+      return `<< /Type /EmbeddedFile /Subtype /text#2Fxml /Params << /Size ${xmlBuffer.length} >> /Length ${xmlBuffer.length} >>`;
+    }
+    if (index === 8) {
+      return `<< /Length ${embedded.fontFile.length} /Length1 ${embedded.fontFile.length} >>`;
+    }
+    if (index === 13) {
+      return `<< /Type /XObject /Subtype /Image /Width ${qrDimension} /Height ${qrDimension} /ColorSpace /DeviceGray /BitsPerComponent 8 /Length ${qrPixels.length} >>`;
+    }
+    return `<< /Length ${obj.length ?? 0} >>`;
+  };
 
-  // Object 2: Pages
-  offsets.push(currentOffset);
-  pushString(
-    `2 0 obj\n` +
-    `<< /Type /Pages /Kids [3 0 R] /Count 1 >>\n` +
-    `endobj\n`
-  );
+  objects.forEach((obj, i) => {
+    const number = i + 1;
+    offsets.push(currentOffset);
+    if (obj.text !== undefined) {
+      pushString(`${number} 0 obj\n${obj.text}\nendobj\n`);
+    } else {
+      pushString(`${number} 0 obj\n${streamDictionary(number, obj)}\nstream\n`);
+      pushChunk(obj.binary!);
+      pushString(`\nendstream\nendobj\n`);
+    }
+  });
 
-  // Object 3: Page
-  offsets.push(currentOffset);
-  pushString(
-    `3 0 obj\n` +
-    `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R /AF [6 0 R] >>\n` +
-    `endobj\n`
-  );
-
-  // Object 4: Font
-  offsets.push(currentOffset);
-  pushString(
-    `4 0 obj\n` +
-    `<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\n` +
-    `endobj\n`
-  );
-
-  // Object 5: Page Content Stream
-  offsets.push(currentOffset);
-  pushString(`5 0 obj\n<< /Length ${contentStreamData.length} >>\nstream\n`);
-  pushChunk(contentStreamData);
-  pushString(`\nendstream\nendobj\n`);
-
-  // Object 6: Filespec for ZATCA_eInvoice.xml with /AFRelationship /Alternative
-  offsets.push(currentOffset);
-  pushString(
-    `6 0 obj\n` +
-    `<< /Type /Filespec /F (ZATCA_eInvoice.xml) /UF (ZATCA_eInvoice.xml) /Desc (ZATCA Phase 2 Signed UBL 2.1 XML Invoice) /AFRelationship /Alternative /EF << /F 7 0 R /UF 7 0 R >> >>\n` +
-    `endobj\n`
-  );
-
-  // Object 7: EmbeddedFile stream containing UTF-8 XML bytes
-  offsets.push(currentOffset);
-  pushString(
-    `7 0 obj\n` +
-    `<< /Type /EmbeddedFile /Subtype /text#2Fxml /Params << /Size ${xmlBuffer.length} >> /Length ${xmlBuffer.length} >>\n` +
-    `stream\n`
-  );
-  pushChunk(xmlBuffer);
-  pushString(`\nendstream\nendobj\n`);
-
-  // Cross-reference table
   const xrefOffset = currentOffset;
   const totalObjects = offsets.length;
   let xrefTable = `xref\n0 ${totalObjects}\n0000000000 65535 f \n`;
   for (let i = 1; i < totalObjects; i++) {
-    const paddedOffset = offsets[i].toString().padStart(10, '0');
-    xrefTable += `${paddedOffset} 00000 n \n`;
+    xrefTable += `${offsets[i].toString().padStart(10, '0')} 00000 n \n`;
   }
   pushString(xrefTable);
-
-  // Trailer
-  pushString(
-    `trailer\n` +
-    `<< /Size ${totalObjects} /Root 1 0 R >>\n` +
-    `startxref\n` +
-    `${xrefOffset}\n` +
-    `%%EOF\n`
-  );
+  pushString(`trailer\n<< /Size ${totalObjects} /Root 1 0 R >>\nstartxref\n${xrefOffset}\n%%EOF\n`);
 
   return Buffer.concat(chunks);
 }

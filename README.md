@@ -84,9 +84,10 @@ An e-invoicing bridge connecting Saudi e-commerce stores on Salla (Zid: planned,
 | `POST` | `/api/invoices/:id/dispatch` | Outbound Fatoora Dispatcher | Manually dispatches signed invoice to ZATCA with DLQ retry and Salla timeline note |
 | `POST` | `/api/validate/preflight` | Pre-flight validator API | Audits raw XML or Salla order JSON against ZATCA rules |
 | `GET` | `/debugger` | Bilingual Pre-Flight UI | Interactive web dashboard for merchants and developers |
-| `GET` | `/api/ops/csid-status` | CSID expiration monitor | Lists EGS units expiring within 7 days |
-| `GET` | `/api/ops/dlq` | Dead Letter Queue monitor | Lists failed invoices stalled for over 30 minutes |
-| `POST` | `/api/ops/dlq/:id/resolve` | DLQ manual resolver | Marks a dead-letter entry resolved after manual audit |
+| `GET` | `/api/dlq/stalled` | Dead Letter Queue monitor | Lists failed invoices stalled for over 30 minutes |
+| `POST` | `/api/dlq/:id/resolve` | DLQ manual resolver | Marks a dead-letter entry resolved after manual audit |
+| `GET` | `/api/ops/backup` | Encrypted snapshot of EGS units and invoices, optionally for one merchant | Requires ops auth; accepts `?merchantId=` |
+| `POST` | `/api/ops/backup/verify` | Verifies a snapshot decrypts and matches its checksum | Body: `encryptedPayload`, `expectedChecksum` |
 
 ---
 

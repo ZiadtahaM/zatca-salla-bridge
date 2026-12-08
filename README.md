@@ -1,4 +1,4 @@
-# ZATCA Phase 2 Resilient E-Invoicing Bridge for Salla (Zid: planned, untested)
+# ZATCA Phase 2 Resilient E-Invoicing Bridge for Salla
 
 ## Sandbox verification status
 
@@ -18,7 +18,7 @@ against production Fatoora or with a real taxpayer's credentials.
 
 https://zatca-salla-bridge.vercel.app (redirects to /portal)
 
-An e-invoicing bridge connecting Saudi e-commerce stores on Salla (Zid: planned, untested) to ZATCA Phase 2 (Fatoora). Enforces monotonic ICV sequence counters, unbroken PIH hash chains, single-pass XAdES-BES signatures, 127-byte single-byte BER TLV QR encoding, and automated 500/502/503/504 outage retry handling with HTTP 303 clearance fallback.
+An e-invoicing bridge connecting Saudi e-commerce stores on Salla to ZATCA Phase 2 (Fatoora). Enforces monotonic ICV sequence counters, unbroken PIH hash chains, single-pass XAdES-BES signatures, 127-byte single-byte BER TLV QR encoding, and automated 500/502/503/504 outage retry handling with HTTP 303 clearance fallback.
 
 ---
 

@@ -411,7 +411,7 @@ export async function notifySallaOrderTimeline(
     }
 
     const pdfDownloadUrl = `${appBaseUrl}/api/invoices/${invoiceUuid}/pdf`;
-    const noteText = `تم اعتماد الفاتورة الضريبية رسمياً من هيئة الزكاة والضريبة والجمارك (ZATCA).\nرابط تحميل الفاتورة المعتمدة PDF/A-3: ${pdfDownloadUrl}`;
+    const noteText = `تم اعتماد الفاتورة الضريبية رسمياً من هيئة الزكاة والضريبة والجمارك (ZATCA).\nرابط تحميل الفاتورة المعتمدة (PDF مع ملف XML الموقّع مضمّن): ${pdfDownloadUrl}`;
 
     const res = await customFetch(`${sallaApiBase}/orders/${orderId}/histories`, {
       method: 'POST',

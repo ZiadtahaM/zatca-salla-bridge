@@ -52,15 +52,19 @@ function escapeHtml(value: string): string {
 export function resolveBilingualInvoiceTitle(invoiceType: string): string {
   switch (invoiceType) {
     case 'simplified_tax_invoice':
+    case '386':
       return 'فاتورة ضريبية مبسطة / Simplified Tax Invoice';
-    case 'tax_invoice':
-      return 'فاتورة ضريبية / Tax Invoice';
     case 'credit_note':
+    case '381':
       return 'إشعار دائن / Credit Note';
     case 'debit_note':
+    case '383':
       return 'إشعار مدين / Debit Note';
     default:
-      return 'فاتورة ضريبية مبسطة / Simplified Tax Invoice';
+      // 'tax_invoice', UBL 388, and any unknown code: a standard tax invoice.
+      // Labelling a B2B document "simplified" is a compliance error, so the
+      // safe default is the standard title, not the simplified one.
+      return 'فاتورة ضريبية / Tax Invoice';
   }
 }
 

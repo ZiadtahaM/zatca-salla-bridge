@@ -1,12 +1,12 @@
 {
-  "executedAt": "2026-12-08T16:56:31.470Z",
+  "executedAt": "2026-12-08T17:44:19.058Z",
   "environment": "sandbox",
   "gatewayBaseUrl": "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal",
   "vatNumber": "399999999900003",
   "steps": {
     "complianceCsid": {
       "httpStatus": 200,
-      "requestId": "94ece65b-e54c-4855-8f05-83d73c531364",
+      "requestId": "ade7aaed-8b10-482a-8535-f07a47173d3c",
       "keys": [
         "requestID",
         "dispositionMessage",
@@ -14,7 +14,7 @@
         "secret",
         "errors"
       ],
-      "subject": "C=SA, OU=Riyadh Branch, O=ÙØªØ¬Ø± Ø§ÙØ§Ø®ØªØ¨Ø§Ø± Ø§ÙÙØ¹ØªÙØ¯ ÙÙØªÙÙÙØ©, CN=TST-1796748991470-399999999900003",
+      "subject": "C=SA, OU=Riyadh Branch, O=ÙØªØ¬Ø± Ø§ÙØ§Ø®ØªØ¨Ø§Ø± Ø§ÙÙØ¹ØªÙØ¯ ÙÙØªÙÙÙØ©, CN=TST-1796751859058-399999999900003",
       "validTo": "Dec  7 21:00:00 2031 GMT"
     },
     "complianceInvoices": [
@@ -22,48 +22,48 @@
         "doc": "Standard B2B Tax Invoice",
         "typeCode": "388",
         "httpStatus": 202,
-        "requestId": "bb3e621c-8033-41a3-a624-2f7a851d2cff",
+        "requestId": "5c8f2007-f615-41c6-880a-108b6322a5d3",
         "status": "WARNING"
       },
       {
         "doc": "Standard B2B Credit Note",
         "typeCode": "381",
         "httpStatus": 202,
-        "requestId": "72bd0b7a-90dc-4d2d-8ca6-4e954be9703a",
+        "requestId": "df88e3c6-a77d-487d-a42a-179274886de9",
         "status": "WARNING"
       },
       {
         "doc": "Standard B2B Debit Note",
         "typeCode": "383",
         "httpStatus": 202,
-        "requestId": "4b6a0859-abf0-4970-9aaa-fc24a94e3649",
+        "requestId": "caee22db-fe63-4fa8-a46e-5c23390c6fba",
         "status": "WARNING"
       },
       {
         "doc": "Simplified B2C Tax Invoice",
         "typeCode": "388",
         "httpStatus": 200,
-        "requestId": "f7e7fad6-eabd-4c16-8db0-457956ed6d2a",
+        "requestId": "9a10a36c-5782-4393-8163-a7ea2e966c21",
         "status": "PASS"
       },
       {
         "doc": "Simplified B2C Credit Note",
         "typeCode": "381",
         "httpStatus": 200,
-        "requestId": "90c3b099-2abc-48b9-ad7d-08c14e26934e",
+        "requestId": "2a04470c-6457-477b-99b4-1986c0cb7a6f",
         "status": "PASS"
       },
       {
         "doc": "Simplified B2C Debit Note",
         "typeCode": "383",
         "httpStatus": 200,
-        "requestId": "6502f0d2-3992-49a6-bec8-89a2f8203fb3",
+        "requestId": "1fb206f6-0eb5-42fd-a6e4-8887f68562df",
         "status": "PASS"
       }
     ],
     "productionCsid": {
       "httpStatus": 200,
-      "requestId": "7ed6a089-f403-416c-9d8a-fca4bab0966d",
+      "requestId": "e45e3ddb-45d1-4cf1-8603-a27944de6cbe",
       "keys": [
         "requestID",
         "tokenType",
@@ -75,14 +75,14 @@
     },
     "clearance": {
       "httpStatus": 202,
-      "requestId": "c9a380d9-545f-438a-8940-6834536c1d59",
+      "requestId": "42b3d68b-9371-4132-ba68-141f0352adf8",
       "clearanceStatus": "CLEARED",
       "validationStatus": "WARNING",
       "clearedInvoiceBytes": 12931
     },
     "reporting": {
       "httpStatus": 400,
-      "requestId": "a33cf939-6f48-4126-a6fc-502a5b2f63a3",
+      "requestId": "a523f2fa-1ec2-4141-9bcf-5ef4f72085fa",
       "reportingStatus": "NOT_REPORTED",
       "errors": [
         "signed-properties-hashing: Invalid signed properties hashing, SignedProperties with id='xadesSignedProperties'"
@@ -92,7 +92,7 @@
   "artifacts": {
     "signedXml": "signed-b2b-invoice.xml",
     "clearedXml": "cleared-b2b-invoice.xml",
-    "pdfBytes": 400228,
+    "pdfBytes": 400154,
     "qrBase64Length": 464
   }
 }

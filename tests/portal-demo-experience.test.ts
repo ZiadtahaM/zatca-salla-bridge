@@ -21,10 +21,15 @@ test('Human-Grade Portal Experience, Compliance Upgrades, and Security Audit', a
   const app = buildServer();
   await app.ready();
 
-  await t.test('1. Root URL GET / redirects smoothly to /portal (302 Found)', async () => {
+  await t.test('1. Root URL GET / serves the public landing page (200 OK)', async () => {
+    // The root used to answer 302 to /portal. It now serves a static landing page so a
+    // visitor without merchant credentials can read what the bridge does and what the
+    // demo needs; /portal keeps its own merchant-authentication gate (see subtest 3).
     const res = await app.inject({ method: 'GET', url: '/' });
-    assert.equal(res.statusCode, 302);
-    assert.equal(res.headers.location, '/portal');
+    assert.equal(res.statusCode, 200);
+    assert.match(String(res.headers['content-type']), /text\/html/);
+    assert.ok(res.payload.includes('ZATCA Phase 2 E-Invoicing Bridge for Salla'));
+    assert.ok(res.payload.includes('/portal'));
   });
 
   await t.test('2. First-time visitor GET /portal auto-seeds demo store and renders Salla enterprise UI', async () => {

@@ -13,6 +13,7 @@ import { merchantPortalRoutes } from './routes/merchant-portal-route.js';
 import { standaloneApiRoutes } from './routes/standalone-api-route.js';
 import { syncControlRoutes } from './routes/sync-control-route.js';
 import { pool, initializeDatabaseSchema } from './storage/db.js';
+import { landingPageHtml } from './landing-page.js';
 import { checkCsidExpirations } from './services/csid-renewal-worker.js';
 import { checkStalledDlqInvoices } from './services/dlq-monitor.js';
 
@@ -45,7 +46,7 @@ export function buildServer() {
   });
 
   app.get('/', async (_, reply) => {
-    return reply.redirect('/portal');
+    return reply.type('text/html; charset=utf-8').send(landingPageHtml);
   });
 
   app.get('/ready', async (_, reply) => {

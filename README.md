@@ -16,7 +16,7 @@ against production Fatoora or with a real taxpayer's credentials.
 
 ## Live Demo
 
-https://zatca-salla-bridge.vercel.app (redirects to /portal)
+https://zatca-salla-bridge.vercel.app - a public overview page: what the bridge does, what works today, and what the demo needs. The portal at /portal needs merchant authentication, so a signed-out visitor gets a JSON 401; /health is open.
 
 An e-invoicing bridge connecting Saudi e-commerce stores on Salla to ZATCA Phase 2 (Fatoora). Enforces monotonic ICV sequence counters, unbroken PIH hash chains, single-pass XAdES-BES signatures, 127-byte single-byte BER TLV QR encoding, and automated 500/502/503/504 outage retry handling with HTTP 303 clearance fallback.
 

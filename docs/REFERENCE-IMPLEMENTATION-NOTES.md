@@ -25,3 +25,13 @@ Recorded because both cost time to rediscover.
    - our document shipping the accepted document's exact element form: 400 signed-properties-hashing. The form alone does not carry the acceptance.
    So the difference is not one field that can be swapped. It lies in the document as a whole, and it is not yet identified.
    What is proven: the SignedProperties digest rule (reproduced against ZATCA's own SDK sample and against an accepted document), the canonical body digest (byte-identical to an independent canonicaliser on all six document types), the QR carrying that digest, and B2B clearance at HTTP 202 CLEARED throughout. What is not proven: that this bridge's simplified invoices can be reported to the sandbox at all.
+
+10. Recommended next move, with the method. Diff the two full documents, not the signature block: the accepted one and ours, element by element, from the invoice root down. The pairing has an oracle at every step, so the work is comparison rather than guessing, and the two mutation results in section 9 say the answer is in the document as a whole rather than in one field.
+
+    Method:
+    a. Take the accepted document as the base and, for each element in ours that is absent or different, apply that single change to the base, rebuild the QR from the same certificate, re-sign the invoice hash with the same key, and submit with the same credentials. One change per submission, and the QR travels with it or the three QR errors make the run unreadable.
+    b. Where a change cannot be made without touching the body hash, rebuild the QR and re-sign, and keep a control submission of the untouched base in the same session so a drift in the sandbox is distinguishable from a regression.
+    c. Record the first mutation that turns 202 into 400: that element is the cause, and the previous mutation is the shape the signer must produce.
+    d. The two known differences to start from: the body carries PaymentMeans in ours and not in theirs, and the InvoiceTypeCode name attribute reads 0200000 in ours against 0211010 in theirs.
+
+    Not this week's work: it does not produce revenue, and the offer page carries the honest bound in the meantime.

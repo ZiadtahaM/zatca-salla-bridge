@@ -23,6 +23,18 @@ footer a{color:#6ea8fe;text-decoration:none;border:1px solid #30363d;border-radi
 
 <article><h1>ZATCA Phase 2 Resilient E-Invoicing Bridge for Salla</h1>
 <p>An e-invoicing bridge connecting Saudi e-commerce stores on Salla to ZATCA Phase 2 (Fatoora). Enforces monotonic ICV sequence counters, unbroken PIH hash chains, single-pass XAdES-BES signatures, 127-byte single-byte BER TLV QR encoding, and automated 500/502/503/504 outage retry handling with HTTP 303 clearance fallback.</p>
+<div class="forknote" style="background:#2a2118;border-color:#d29922;color:#e6edf3">
+<p style="margin:0 0 8px"><strong>Sandbox verification status &mdash; checked 11 December 2026</strong></p>
+<p style="margin:0 0 8px">Checked against the ZATCA developer-portal sandbox (gw-fatoora, developer-portal environment) on 11 December 2026, test VAT 399999999900003:</p>
+<ul style="margin:0 0 8px;padding-left:20px">
+<li>CSR onboarding works on the sandbox: the compliance CSID is issued (HTTP 200).</li>
+<li>All six compliance documents are accepted.</li>
+<li>A production CSID is issued for the test VAT (HTTP 200).</li>
+<li>Standard B2B invoices are cleared: the clearance endpoint returns HTTP 202 / CLEARED.</li>
+</ul>
+<p style="margin:0 0 8px"><strong>Not working:</strong> simplified B2C reporting. The reporting endpoint returns HTTP 400 with error code <code>signed-properties-hashing</code>: &ldquo;Invalid signed properties hashing, SignedProperties with id=&#39;xadesSignedProperties&#39;&rdquo;.</p>
+<p style="margin:0">Nothing here has been tested against production Fatoora or with a real taxpayer&#39;s credentials.</p>
+</div>
 <hr>
 <h2>Architecture &amp; System Overview</h2>
 <pre class="notranslate"><code class="notranslate">[ Salla Store / App Store ]

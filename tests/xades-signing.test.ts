@@ -76,6 +76,46 @@ test('ZATCA XAdES-BES single-pass signing produces exact, byte-for-byte matching
   );
 });
 
+test('the shipped SignedProperties element is its own canonical form, so the gateway recomputes the same digest', () => {
+  // The reporting endpoint canonicalizes (C14N11) the SignedProperties element as
+  // it appears in the submitted document and hashes that, so the digest in the
+  // ds:Reference must equal sha256 of the shipped element bytes. C14N expands
+  // empty elements to open/close pairs, which is the one thing the template has
+  // to get right for the two to agree. Verified against the sandbox on
+  // 13 Dec 2026: request id 5a8d5d90-687d-4692-bc99-522c92c351a5, HTTP 200,
+  // reportingStatus REPORTED.
+  const workDir = join(process.cwd(), '.zatca-test-keys');
+  const { privateKeyPem, certPem } = generateValidSecp256k1TestCert(workDir);
+
+  const signed = signZatcaInvoiceExact({
+    rawXml: buildCompliantUblTemplate({
+      uuid: '5f2c1a86-8f7c-4c2e-9a51-0b1f6c9d2e11',
+      sellerNameArabic: 'شركة رواء للتجارة الفاخرة',
+      sellerVat: '300075588700003',
+      issueDate: '2026-12-13',
+      issueTime: '12:00:00Z',
+      pih: 'NWZlY2ViNjZmZmM4NmYzOGQ5NTI3ODU4ZjgyYTgwMjdhMDY1ZDE4MGNkNGI3Nzg4MzBkNWU1NTc1OWQ2ODU5Nw==',
+      icv: 1
+    }),
+    privateKeyPem,
+    certPem,
+    sellerNameArabic: 'شركة رواء للتجارة الفاخرة',
+    sellerVatNumber: '300075588700003',
+    grandTotal: '115.00',
+    vatTotal: '15.00',
+    issueDateTimeIsoZ: '2026-12-13T12:00:00Z',
+    isB2C: true
+  });
+
+  const element = /<xades:SignedProperties[\s\S]*?<\/xades:SignedProperties>/.exec(signed.signedXml)?.[0];
+  assert.ok(element, 'signed XML must carry a SignedProperties element');
+  assert.equal(element!.includes('/>'), false, 'no self-closing tags inside SignedProperties: C14N expands them');
+
+  const shippedDigest = Buffer.from(createHash('sha256').update(element!, 'utf8').digest('hex'), 'utf8').toString('base64');
+  const referenceDigest = [...signed.signedXml.matchAll(/<ds:DigestValue>([^<]*)<\/ds:DigestValue>/g)][1]?.[1];
+  assert.equal(referenceDigest, shippedDigest, 'SignedProperties reference digest must equal sha256 of the shipped element');
+});
+
 test('buildTlvQrBuffer strictly enforces the 127-byte BER boundary on all tags', () => {
   const validPayload = {
     sellerName: 'مؤسسة الرياض',

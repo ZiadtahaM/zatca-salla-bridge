@@ -35,3 +35,17 @@ Recorded because both cost time to rediscover.
     d. The two known differences to start from: the body carries PaymentMeans in ours and not in theirs, and the InvoiceTypeCode name attribute reads 0200000 in ours against 0211010 in theirs.
 
     Not this week's work: it does not produce revenue, and the offer page carries the honest bound in the meantime.
+
+11. The cause, found and fixed, 13 Dec 2026. Section 9 left the difference unidentified; it was one character sequence, and it was in our element all along.
+
+    The reporting endpoint canonicalizes the SignedProperties element with C14N11 as it appears in the submitted document and hashes that, then compares it with the digest in the ds:Reference. The signer hashed the raw template. The two agreed on every byte except one: C14N writes the empty element as `<ds:DigestMethod ...></ds:DigestMethod>` where our template emitted `<ds:DigestMethod .../>`. Everything else in the element was already canonical, which is why the earlier comparison against ZATCA's reference template matched byte for byte and still failed.
+
+    How it was established, against the sandbox on 13 Dec 2026 with one set of credentials throughout:
+    - The bridge's simplified invoice, unchanged: 400 signed-properties-hashing, request db2f40ee-c009-4b86-bc05-40de300dda97.
+    - The same document with only the reference digest replaced by sha256(C14N11 of the shipped element), hex then base64: 200 REPORTED, request 4d07aa13-30a7-4370-ab7f-28c27a1cf30e.
+    - The same document with the digest computed over the element minus its xmlns:ds declarations: 400 signed-properties-hashing, request 8e375d55-f976-4e0e-8b14-9d00d1c20eb4. That rules out the "hash the namespace-free form" reading.
+    - After the one-line template change, a freshly signed simplified invoice: 200 REPORTED, validationResults PASS, no errors and no warnings, request 5a8d5d90-687d-4692-bc99-522c92c351a5.
+
+    This reconciles section 9. Replacing the accepted document's element bytes with ours broke it because ours differed from canonical by that self-closing tag. Shipping their element form in our document did not fix ours because their shipped form is not the string their digest covers: their library hashes a differently indented template and relies on a re-indentation hack, and their certificate in KeyInfo carries line breaks, which the sandbox rejects with invalid-certificate and certificate-hashing. That second reading is inference from their source, not something we measured.
+
+    The bound that remains: this is the sandbox, which accepts a placeholder production certificate it issues for the test VAT, so a 200 here proves the document is well formed and accepted by that gateway. It does not prove ZATCA would accept it in production, and nothing here is a certification claim.

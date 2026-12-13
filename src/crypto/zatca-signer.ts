@@ -105,9 +105,12 @@ export function buildAndHashSignedProperties(params: {
   issuerName: string;
   serialNumber: string;
 }): { signedPropertiesXml: string; signedPropertiesHashBase64: string } {
-  // ZATCA hashes the SignedProperties text exactly as it appears in the submitted
-  // document, whitespace included, so this string is byte-identical to ZATCA's
-  // reference template and is inserted into the envelope unchanged.
+  // The gateway canonicalizes the SignedProperties element (C14N11) as it appears
+  // in the submitted document and hashes that, so this template is kept byte
+  // identical to its own canonical form: no redundant namespace declarations, and
+  // empty elements written as open/close pairs rather than self-closing tags,
+  // because C14N expands <x/> to <x></x>. Whitespace is preserved by C14N, so the
+  // indentation below is part of the hash.
   const signedPropertiesXml =
     `<xades:SignedProperties xmlns:xades="http://uri.etsi.org/01903/v1.3.2#" Id="xadesSignedProperties">
                                     <xades:SignedSignatureProperties>
@@ -115,7 +118,7 @@ export function buildAndHashSignedProperties(params: {
                                         <xades:SigningCertificate>
                                             <xades:Cert>
                                                 <xades:CertDigest>
-                                                    <ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"/>
+                                                    <ds:DigestMethod xmlns:ds="http://www.w3.org/2000/09/xmldsig#" Algorithm="http://www.w3.org/2001/04/xmlenc#sha256"></ds:DigestMethod>
                                                     <ds:DigestValue xmlns:ds="http://www.w3.org/2000/09/xmldsig#">${params.certHashBase64}</ds:DigestValue>
                                                 </xades:CertDigest>
                                                 <xades:IssuerSerial>

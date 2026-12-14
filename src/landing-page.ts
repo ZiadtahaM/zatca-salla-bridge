@@ -39,7 +39,7 @@ export const landingPageHtml = `<!doctype html>
   <h2>What works today, verified on the sandbox</h2>
   <ul>
     <li>CSR onboarding on the ZATCA developer-portal sandbox; the compliance CSID is issued.</li>
-    <li>All six compliance documents are accepted.</li>
+    <li>All six compliance documents are accepted; three return warnings about fields on the sample document itself, not about the bridge.</li>
     <li>A production CSID is issued for the test VAT.</li>
     <li>Standard B2B invoices are cleared (clearance returns 202 / CLEARED).</li>
     <li>Simplified B2C invoices, credit notes and debit notes are reported and accepted (200 / REPORTED).</li>

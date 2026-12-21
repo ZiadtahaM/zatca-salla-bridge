@@ -130,10 +130,7 @@ export function buildAndHashSignedProperties(params: {
                                     </xades:SignedSignatureProperties>
                                 </xades:SignedProperties>`;
 
-  const signedPropertiesHashBase64 = Buffer.from(
-    createHash('sha256').update(signedPropertiesXml, 'utf8').digest('hex'),
-    'utf8'
-  ).toString('base64');
+  const signedPropertiesHashBase64 = createHash('sha256').update(signedPropertiesXml, 'utf8').digest('base64');
 
   return { signedPropertiesXml, signedPropertiesHashBase64 };
 }

@@ -1,0 +1,98 @@
+{
+  "executedAt": "2026-12-26T07:43:16.169Z",
+  "environment": "sandbox",
+  "gatewayBaseUrl": "https://gw-fatoora.zatca.gov.sa/e-invoicing/developer-portal",
+  "vatNumber": "399999999900003",
+  "steps": {
+    "complianceCsid": {
+      "httpStatus": 200,
+      "requestId": "db9cd777-5b26-4955-892e-272ffc7d33bd",
+      "keys": [
+        "requestID",
+        "dispositionMessage",
+        "binarySecurityToken",
+        "secret",
+        "errors"
+      ],
+      "subject": "C=SA, OU=Riyadh Branch, O=\u00d9\u0085\u00d8\u00aa\u00d8\u00ac\u00d8\u00b1 \u00d8\u00a7\u00d9\u0084\u00d8\u00a7\u00d8\u00ae\u00d8\u00aa\u00d8\u00a8\u00d8\u00a7\u00d8\u00b1 \u00d8\u00a7\u00d9\u0084\u00d9\u0085\u00d8\u00b9\u00d8\u00aa\u00d9\u0085\u00d8\u00af \u00d9\u0084\u00d9\u0084\u00d8\u00aa\u00d9\u0082\u00d9\u0086\u00d9\u008a\u00d8\u00a9, CN=TST-1798270996169-399999999900003",
+      "validTo": "Dec 25 21:00:00 2031 GMT"
+    },
+    "complianceInvoices": [
+      {
+        "doc": "Standard B2B Tax Invoice",
+        "typeCode": "388",
+        "httpStatus": 202,
+        "requestId": "795c91c4-37f9-4d3a-86ca-ecb99ad0310c",
+        "status": "WARNING"
+      },
+      {
+        "doc": "Standard B2B Credit Note",
+        "typeCode": "381",
+        "httpStatus": 202,
+        "requestId": "fa0c9e32-bdca-487e-bcb8-9ca50adbc26f",
+        "status": "WARNING"
+      },
+      {
+        "doc": "Standard B2B Debit Note",
+        "typeCode": "383",
+        "httpStatus": 202,
+        "requestId": "986c9eb4-1455-40e8-9c87-ec52dedb118e",
+        "status": "WARNING"
+      },
+      {
+        "doc": "Simplified B2C Tax Invoice",
+        "typeCode": "388",
+        "httpStatus": 200,
+        "requestId": "bbfc3a44-6d68-422f-bd05-4c56a73b37ed",
+        "status": "PASS"
+      },
+      {
+        "doc": "Simplified B2C Credit Note",
+        "typeCode": "381",
+        "httpStatus": 200,
+        "requestId": "399ee6df-8fc5-49e2-96ff-23c80b3ad028",
+        "status": "PASS"
+      },
+      {
+        "doc": "Simplified B2C Debit Note",
+        "typeCode": "383",
+        "httpStatus": 200,
+        "requestId": "08eb0cf0-a2e7-45ea-867e-390b40ec708f",
+        "status": "PASS"
+      }
+    ],
+    "productionCsid": {
+      "httpStatus": 200,
+      "requestId": "79719287-4ecd-4ad2-9bed-98a2f539a909",
+      "keys": [
+        "requestID",
+        "tokenType",
+        "dispositionMessage",
+        "binarySecurityToken",
+        "secret"
+      ],
+      "subject": "C=SA,O=Maximum Speed Tech Supply LTD,OU=Riyadh Branch,CN=TST-886431145-399999999900003"
+    },
+    "clearance": {
+      "httpStatus": 202,
+      "requestId": "f70d59e0-4e7c-4516-bc73-355f1d26d4b5",
+      "clearanceStatus": "CLEARED",
+      "validationStatus": "WARNING",
+      "clearedInvoiceBytes": 12931
+    },
+    "reporting": {
+      "httpStatus": 400,
+      "requestId": "9e6ff778-d6ef-40a6-b0cf-3025fe832d91",
+      "reportingStatus": "NOT_REPORTED",
+      "errors": [
+        "signed-properties-hashing: Invalid signed properties hashing, SignedProperties with id='xadesSignedProperties'"
+      ]
+    }
+  },
+  "artifacts": {
+    "signedXml": "signed-b2b-invoice.xml",
+    "clearedXml": "cleared-b2b-invoice.xml",
+    "pdfBytes": 400062,
+    "qrBase64Length": 464
+  }
+}

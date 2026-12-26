@@ -3,17 +3,19 @@
 ## Sandbox verification status
 
 Checked against the ZATCA developer-portal sandbox (gw-fatoora, developer-portal
-environment) on 13 December 2026:
+environment) on 26 December 2026:
 
 - CSR onboarding works on the sandbox: the compliance CSID is issued.
 - All six compliance documents are accepted.
 - A production CSID is issued for the test VAT.
 - Standard B2B invoices are cleared (clearance returns 202 / CLEARED).
-- Simplified B2C invoices are reported (reporting returns 200 / REPORTED with no
-  errors). Until 13 December the same document returned HTTP 400
-  `signed-properties-hashing`; the cause and the evidence are in
-  docs/REFERENCE-IMPLEMENTATION-NOTES.md, section 11, and the run is committed in
-  evidence/sandbox-run-2026-12-13/.
+- Simplified B2C reporting is implemented to ZATCA's specification and is **not**
+  accepted by the sandbox today: the report returns HTTP 400
+  `signed-properties-hashing`. The non-specification digest form the earlier build
+  used, base64 of the hex string rather than of the raw digest, is accepted there
+  with 200 REPORTED. Both results, with their request ids and commit ids, are in
+  evidence/sandbox-run-2026-12-26.md. The B2C path is open until it can be tested
+  against production Fatoora.
 
 The sandbox issues a placeholder production certificate for the test VAT, so these
 results prove the documents are well formed and accepted by that gateway. Nothing

@@ -38,6 +38,8 @@ Recorded because both cost time to rediscover.
 
 11. The cause, found and fixed, 13 Dec 2026. Section 9 left the difference unidentified; it was one character sequence, and it was in our element all along.
 
+**Status on 26 December 2026: the direction changed.** The 13 December result below reproduces on that day's code, but the build now keeps ZATCA's specification form (base64 of the raw SHA-256) and the sandbox rejects it with 400 signed-properties-hashing while accepting the non-specification base64-of-hex form that produced the 200s below; three runs, with request ids and commit ids, are in [evidence/sandbox-run-2026-12-26.md](../evidence/sandbox-run-2026-12-26.md), and this section is the record of what was learned on 13 December rather than today's status.
+
     The reporting endpoint canonicalizes the SignedProperties element with C14N11 as it appears in the submitted document and hashes that, then compares it with the digest in the ds:Reference. The signer hashed the raw template. The two agreed on every byte except one: C14N writes the empty element as `<ds:DigestMethod ...></ds:DigestMethod>` where our template emitted `<ds:DigestMethod .../>`. Everything else in the element was already canonical, which is why the earlier comparison against ZATCA's reference template matched byte for byte and still failed.
 
     How it was established, against the sandbox on 13 Dec 2026 with one set of credentials throughout:
